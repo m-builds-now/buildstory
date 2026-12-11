@@ -1,0 +1,50 @@
+@keyframes show-stage {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.enter {
+  animation: show-stage 180ms ease-out both;
+}
+
+.seek {
+  appearance: none;
+  background: transparent;
+  color: var(--color-accent);
+}
+
+.seek::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+.seek::-moz-range-track {
+  background: transparent;
+}
+
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.seek::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (forced-colors: active) {
+  .seek {
+    appearance: auto;
+  }
+}

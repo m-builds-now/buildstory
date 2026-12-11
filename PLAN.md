@@ -9,14 +9,18 @@
 ## Milestones and acceptance
 
 - [x] **1. Foundation and design system** — Scaffold Next.js App Router with strict TypeScript, Tailwind, local Geist fonts, and a Buildstory shell. Confirm lint, types, production build, and browser rendering at both target viewports.
-- [ ] **2. Homepage and illustrative replay** — Introduce the shared event model. Put the import entry, privacy notice, file-location help and labeled sample on the homepage. Verify stage treatments, play/pause, previous/next, restart, segmented seeking and completion, with mobile and keyboard coverage.
-- [ ] **3. Import, editor and review** — Inspect local record shapes without exposing their contents. Browser parsing yields roughly 5–12 genuine events by default, handles invalid and large inputs, and omits unsupported and sensitive content where possible. Unit-test representative record shapes and edge cases. Verify edit/remove, privacy flags, and preview, including no raw-log network requests.
-- [ ] **4. Supabase sharing** — Store UUID, owner, title, description, events, duration and creation time. Implement anonymous creator auth, server validation, UUID-only public retrieval, copy link, and owner-scoped deletion. Supply SQL and dashboard instructions. Verify explicit consent, unauthenticated reads, blocked enumeration and rejected unauthorized deletion.
-- [ ] **5. End-to-end and visual refinement** — Import, edit, preview, publish, open the link in an unauthenticated browser, and delete a story. Inspect 1440 x 900 and 390 x 844 screenshots. Run lint, types, unit tests, browser tests and production build before the final checkpoint.
+- [x] **2. Homepage and illustrative replay** — Introduce the shared event model. Put the import entry, privacy notice, file-location help and labeled sample on the homepage. Verify stage treatments, play/pause, previous/next, restart, segmented seeking and completion, with mobile and keyboard coverage.
+- [x] **3. Import, editor and review** — Inspect local record shapes without exposing their contents. Browser parsing yields roughly 5–12 genuine events by default, handles invalid and large inputs, and omits unsupported and sensitive content where possible. Unit-test representative record shapes and edge cases. Verify edit/remove, privacy flags, and preview, including no raw-log network requests.
+- [x] **4. Supabase sharing** — Store UUID, owner, title, description, events, duration and creation time. Implement anonymous creator auth, server validation, UUID-only public retrieval, copy link, and owner-scoped deletion. Supply SQL and dashboard instructions. Verify explicit consent, unauthenticated reads, blocked enumeration and rejected unauthorized deletion.
+- [x] **5. End-to-end and visual refinement** — Import, edit, preview, publish, open the link in an unauthenticated browser, and delete a story. Inspect 1440 x 900 and 390 x 844 screenshots. Run lint, types, unit tests, browser tests and production build before the final checkpoint.
 
 ## Verification log
 
 - Milestone 1 — ESLint, strict TypeScript, and the production build passed. Both Playwright smoke tests passed in local Edge against the production server. Inspected the 1440 x 900 and 390 x 844 screenshots for legibility, gutters, wrapping and page overflow. The restricted Windows run required manual server cleanup. A rerun with normal process permissions passed and shut down cleanly.
+
+- Milestone 2 — Playwright passed playback, chapter navigation, restart, seeking, keyboard focus and reduced motion at both target viewports. Inspected the homepage and replay screenshots.
+- Milestone 3 — The parser was checked in memory against seven local Codex sessions using only event counts and types. Vitest and Playwright passed parsing, malformed- and empty-file recovery, editing, event removal, privacy flags and local preview. The browser check observed no uploads during import or review.
+- Milestones 4–5 — The hosted Supabase migration and anonymous sign-ins were verified. Playwright passed import, review, preview, publish, copy, unauthenticated playback and owner deletion using a synthetic story. The hosted Data API denied anonymous access to the private schema. An isolated Postgres verification also passed non-owner deletion denial and event validation. Inspected all screens at 1440 x 900 and 390 x 844. Lint, strict TypeScript, the production build, 10 Vitest tests and 11 Playwright tests passed. The duplicate mobile publication run is skipped because the single hosted test captures both viewports.
 
 ## Decisions
 
@@ -28,6 +32,6 @@
 
 ## Blockers and known issues
 
-- Verify Supabase configuration and anonymous sign-ins before testing publishing. SQL migration and dashboard setup belong to milestone 4.
+- For a new Supabase instance, run supabase/migrations/202612100001_buildstory_stories.sql in SQL Editor and enable Anonymous Sign-Ins under Authentication → Sign In / Providers. Keep buildstory_private outside the Data API exposed schemas. Set BUILDSTORY_TEST_PUBLISHING=1 to run the synthetic publication smoke test on a configured test project.
 - The initial worktree has a pre-existing tracked deletion and an empty untracked Python file. Keep both outside milestone checkpoints.
 - Update these notes after each milestone. Record verified checks, commit each working milestone, and push it to the existing remote with required approval.

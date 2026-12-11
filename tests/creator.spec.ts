@@ -1,0 +1,143 @@
+﻿import { expect, test } from "@playwright/test";
+
+const recordedAt = "2026-04-08T14:02:11.000Z";
+const sampleSession = [
+  {
+    timestamp: recordedAt, type: "session_meta",
+    payload: { cwd: "PRIVATE-RAW-METADATA-SENTINEL" },
+  },
+  {
+    timestamp: recordedAt, type: "event_msg",
+    payload: { type: "user_message", message: "Build an article reading list." },
+  },
+  {
+    timestamp: recordedAt, type: "event_msg",
+    payload: { type: "user_message", message: "A sensitive path is C:\\Users\\Sample\\notes.txt" },
+  },
+  {
+    timestamp: recordedAt, type: "event_msg",
+    payload: { type: "task_complete", last_agent_message: "The reading list is ready." },
+  },
+].map((record) => JSON.stringify(record)).join("\n") + "\n{broken";
+
+test("imports locally, flags private text, and previews the reviewed story", async ({ page }, testInfo) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") sent.push(request.postData() ?? request.url());
+  });
+
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "synthetic-codex.jsonl",
+    mimeType: "application/jsonl",
+    buffer: Buffer.from(sampleSession),
+  });
+  await expect(page.getByRole("heading", { name: "Edit your story" })).toBeFocused();
+  await expect(page.getByText("Skipped 1 malformed line.")).toBeVisible();
+  await expect(page.getByText("Review flagged text")).toBeVisible();
+  await page.getByLabel("Project title").fill("Reading list");
+  await page.getByLabel("Description").fill("A place to save articles.");
+  await page.getByLabel("Event title").fill("Prompt for the list");
+  await page.getByLabel("Event text").fill("Build a reading list for later.");
+
+  await page.getByRole("button", { name: "Preview story" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Edit or remove the flagged text");
+  await expect(page.getByRole("button", { name: "Publish story" })).toBeDisabled();
+  await page.getByRole("button", { name: "Back to editing" }).click();
+
+  await page.getByRole("button", { name: /Review flagged text/ }).click();
+  await expect(page.getByRole("status")).toContainText("Possible local path");
+  await page.getByRole("button", { name: "Remove event" }).click();
+  await page.getByRole("button", { name: "Prompt Prompt for the list" }).click();
+  await expect(page.getByText("Review flagged text")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("editor.png"), fullPage: true });
+
+  await page.getByRole("button", { name: "Preview story" }).click();
+  await expect(page.getByRole("heading", { name: "Preview story" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Reading list", exact: true })).toBeVisible();
+  await expect(page.getByText("Build a reading list for later.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish story" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /anyone with the link/ }).check();
+  await expect(page.getByRole("button", { name: "Publish story" })).toBeEnabled();
+  await expect(page.getByText("PRIVATE-RAW-METADATA-SENTINEL")).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("preview.png"), fullPage: true });
+});
+
+test("handles a malformed or empty import and lets the creator retry", async ({ page }) => {
+  await page.goto("/");
+  const input = page.locator("input[type=file]");
+  await input.setInputFiles({ name: "bad.jsonl", mimeType: "application/jsonl", buffer: Buffer.from("no JSON") });
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("invalid JSONL");
+  await input.setInputFiles({ name: "empty.jsonl", mimeType: "application/jsonl", buffer: Buffer.from("") });
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("No supported Codex events");
+  await input.setInputFiles({ name: "retry.jsonl", mimeType: "application/jsonl", buffer: Buffer.from(sampleSession) });
+  await expect(page.getByRole("heading", { name: "Edit your story" })).toBeVisible();
+});
+
+test("publishes a reviewed story, shares it with a signed-out viewer, and deletes it", async ({ browser, page }, testInfo) => {
+  test.skip(process.env.BUILDSTORY_TEST_PUBLISHING !== "1" || testInfo.project.name !== "desktop",
+    "Enable against a configured test backend.");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const viewer = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  let publishedPath: string | null = null;
+  try {
+    await page.goto("/");
+    await page.locator("input[type=file]").setInputFiles({
+      name: "synthetic-codex.jsonl",
+      mimeType: "application/jsonl",
+      buffer: Buffer.from(sampleSession),
+    });
+    await page.getByLabel("Project title").fill("Buildstory sharing check");
+    await page.getByRole("button", { name: /Review flagged text/ }).click();
+    await page.getByRole("button", { name: "Remove event" }).click();
+    await page.getByRole("button", { name: "Preview story" }).click();
+    await page.getByRole("checkbox", { name: /anyone with the link/ }).check();
+
+    const [response] = await Promise.all([
+      page.waitForResponse((candidate) => new URL(candidate.url()).pathname === "/api/stories"),
+      page.getByRole("button", { name: "Publish story" }).click(),
+    ]);
+    expect(response.status()).toBe(201);
+    const { id } = await response.json();
+    publishedPath = `/s/${id}`;
+    expect(response.request().postData()).not.toContain("PRIVATE-RAW-METADATA-SENTINEL");
+    expect(response.request().postData()).not.toContain("notes.txt");
+    await expect(page.getByRole("heading", { name: "Story published" })).toBeVisible();
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expect(page.getByText("Story link copied.")).toBeAttached();
+    const shareLink = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(shareLink).pathname).toBe(publishedPath);
+
+    const publicPage = await viewer.newPage();
+    await publicPage.goto(shareLink);
+    await expect(publicPage.getByRole("heading", { name: "Buildstory sharing check" })).toBeVisible();
+    await expect(publicPage.getByRole("button", { name: "Delete story" })).toHaveCount(0);
+    await publicPage.screenshot({ path: testInfo.outputPath("public-desktop.png") });
+    await publicPage.setViewportSize({ width: 390, height: 844 });
+    await publicPage.screenshot({ path: testInfo.outputPath("public-mobile.png") });
+
+    const unauthorized = await viewer.request.delete(new URL(`/api/stories/${id}`, shareLink).href);
+    expect(unauthorized.status()).toBe(401);
+    await page.getByRole("button", { name: "Delete story" }).click();
+    await page.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(page.getByText("The public link was removed.")).toBeVisible();
+    publishedPath = null;
+    await publicPage.reload();
+    await expect(publicPage.getByRole("heading", { name: "Story not found" })).toBeVisible();
+  } finally {
+    try {
+      if (publishedPath) {
+        await page.goto(publishedPath);
+        const remove = page.getByRole("button", { name: "Delete story" });
+        if (await remove.isVisible()) {
+          await remove.click();
+          await page.getByRole("button", { name: "Confirm deletion" }).click();
+          await expect(page.getByRole("heading", { name: "Story not found" })).toBeVisible();
+        }
+      }
+    } finally {
+      await viewer.close();
+    }
+  }
+});
