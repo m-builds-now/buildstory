@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+﻿import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { STORY_ID, type StoryDraft } from "./story";
 
 let client: SupabaseClient | undefined;
@@ -14,7 +14,9 @@ async function creatorToken(createAccount: boolean) {
   const auth = creatorClient().auth;
   const { data: { session }, error } = await auth.getSession();
   if (session) return session.access_token;
-  if (error || !createAccount) throw new Error("This browser does not have the creator session.");
+  if (!createAccount) throw new Error("This browser does not have the creator session.");
+  const expiredSession = error && ["refresh_token_not_found", "refresh_token_already_used", "session_not_found"].includes(error.code ?? "");
+  if (error && !expiredSession) throw new Error("Could not check your creator session. Try publishing again.");
   const result = await auth.signInAnonymously();
   if (result.error || !result.data.session) {
     if (result.error?.code === "anonymous_provider_disabled") {

@@ -58,6 +58,7 @@ export function CreatorWorkspace() {
     event.preventDefault();
     dragDepth.current = 0;
     setDragging(false);
+    if (draft) return;
     if (event.dataTransfer.files.length > 1) {
       setError("Choose one Codex session at a time.");
       return;
@@ -67,9 +68,27 @@ export function CreatorWorkspace() {
   }
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 md:px-8">
+    <div className="mx-auto max-w-[1320px] px-4 md:px-8"
+      onDragEnter={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        dragDepth.current += 1;
+        if (!draft) setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = draft ? "none" : "copy";
+      }}
+      onDragLeave={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (!dragDepth.current) setDragging(false);
+      }}
+      onDrop={dropFile}
+    >
       <header className="flex min-h-14 items-center justify-between gap-4 border-b border-border">
-        <Wordmark />
+        <Wordmark onHome={draft ? () => { if (window.confirm("Return home and discard this local draft?")) setDraft(null); } : undefined} />
         {!draft && (
           <button type="button" disabled={reading} onClick={() => picker.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-medium text-ink hover:bg-surface">
             <FileUp aria-hidden="true" size={16} /> Import session
@@ -83,19 +102,6 @@ export function CreatorWorkspace() {
           <section className="order-2 min-w-0" aria-label="Import a Codex session">
             <div
               className={`flex flex-wrap items-center justify-between gap-3 rounded-stage border border-dashed px-4 py-2 transition-colors ${dragging ? "border-accent bg-accent/5" : "border-muted/45 bg-surface"}`}
-              onDragEnter={(event) => {
-                event.preventDefault();
-                if (event.dataTransfer.types.includes("Files")) {
-                  dragDepth.current += 1;
-                  setDragging(true);
-                }
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDragLeave={() => {
-                dragDepth.current = Math.max(0, dragDepth.current - 1);
-                if (dragDepth.current === 0) setDragging(false);
-              }}
-              onDrop={dropFile}
             >
               <div className="flex items-center gap-3">
                 <FileUp aria-hidden="true" size={22} className="shrink-0 text-muted" />

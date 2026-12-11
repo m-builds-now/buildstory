@@ -4,9 +4,10 @@ import { ArrowLeft, ChevronRight, Eye, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { publishStory } from "../lib/creator-client";
-import { hasPrivacyWarnings, privacyWarnings } from "../lib/privacy";
+import { hasPrivacyWarnings, privacyWarnings, redactFlaggedText } from "../lib/privacy";
 import { EVENT_LABELS, readStoryDraft, STORY_LIMITS, type StoryDraft, type StoryEvent } from "../lib/story";
 import { OwnerDelete } from "./owner-delete";
+import { ShareStory } from "./share-story";
 import { ReplayPlayer } from "./replay/replay-player";
 
 const fieldClass = "w-full rounded-field border border-border bg-surface px-3 py-2 text-base text-ink";
@@ -87,7 +88,36 @@ export function StoryEditor({ initialDraft, skipped, onExit }: {
   const headingStyle = "w-fit rounded-control text-2xl font-semibold tracking-tight";
 
   if (preview) {
-    const flagged = hasPrivacyWarnings(preview);
+    const flaggedDetails = privacyWarnings(preview.title, preview.description);
+    const flaggedEvents = preview.events.filter((event) => privacyWarnings(event.title, event.body, event.detail).length > 0);
+    const flagged = flaggedDetails.length > 0 || flaggedEvents.length > 0;
+
+    function reviewFlagged(eventId?: string) {
+      if (eventId) setSelectedId(eventId);
+      setConfirmed(false);
+      setError("");
+      setPreview(null);
+    }
+
+    function redactFlagged() {
+      if (!preview) return;
+      const redacted = {
+        title: redactFlaggedText(preview.title),
+        description: redactFlaggedText(preview.description),
+        events: preview.events.map((event) => ({
+          ...event,
+          title: redactFlaggedText(event.title),
+          body: redactFlaggedText(event.body),
+          detail: event.detail === undefined ? undefined : redactFlaggedText(event.detail),
+        })),
+      };
+      setDraft(redacted);
+      setConfirmed(false);
+      const reviewed = readStoryDraft(redacted);
+      setPreview(reviewed);
+      setError(reviewed ? "" : "Review the edited text before previewing again.");
+      setStatus(reviewed ? "Flagged text was redacted. Review the updated preview before publishing." : "");
+    }
     return (
       <main className="py-8 md:py-12">
         <h1 ref={heading} tabIndex={-1} className={headingStyle}>{published ? "Story published" : "Preview story"}</h1>
@@ -96,22 +126,24 @@ export function StoryEditor({ initialDraft, skipped, onExit }: {
             <h2 className="mb-1 break-words text-2xl font-semibold">{preview.title}</h2>
             {preview.description && <p className="mb-4 break-words text-muted">{preview.description}</p>}
             <div className="mt-4">
-              <ReplayPlayer events={preview.events} shareUrl={shareUrl} />
+              <ReplayPlayer events={preview.events} />
             </div>
           </section>
-          <section aria-labelledby="publication-heading" className="min-w-0 border-t border-border pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+          <section aria-labelledby="publication-heading" className="order-first min-w-0 border-b border-border pb-6 lg:order-none lg:border-b-0 lg:border-l lg:pb-0 lg:pl-8">
             <h2 id="publication-heading" className="text-lg font-semibold">{published ? "Share your replay" : "Privacy review"}</h2>
             {published && shareUrl ? (
               <>
                 <p className="mt-2 text-sm text-muted">Anyone with the link can watch this replay.</p>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Link href={shareUrl} className={primaryButton}>Open public story <ChevronRight aria-hidden="true" size={16} /></Link>
+                  <Link href={shareUrl} target="_blank" rel="noopener noreferrer" className={primaryButton}>Open public story <ChevronRight aria-hidden="true" size={16} /></Link>
+                  <ShareStory path={shareUrl} />
                   <OwnerDelete id={published} showImmediately onDeleted={() => {
                     setPublished("");
                     setConfirmed(false);
                     setStatus("The public link was removed.");
                   }} />
                 </div>
+                <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="mt-3 block break-all font-mono text-xs underline">{new URL(shareUrl, window.location.origin).href}</a>
                 <button type="button" className="mt-2 min-h-11 rounded-control text-sm text-muted underline underline-offset-4 hover:text-ink" onClick={onExit}>
                   Start another story
                 </button>
@@ -122,9 +154,20 @@ export function StoryEditor({ initialDraft, skipped, onExit }: {
                   Check the title, description, and every event for private content. Automatic checks can miss sensitive information.
                 </p>
                 {flagged && (
-                  <p className="mt-4 text-sm text-failure" role="alert">
-                    Edit or remove the flagged text before publishing.
-                  </p>
+                  <div className="mt-4 space-y-2">
+                    <p className="text-sm text-failure" role="alert">Edit or remove the flagged text before publishing.</p>
+                    <ul className="space-y-1 text-sm">
+                      {flaggedDetails.length > 0 && <li><button type="button" className="min-h-11 underline" onClick={() => reviewFlagged()}>Review project title and description</button></li>}
+                      {flaggedEvents.map((event) => (
+                        <li key={event.id}>
+                          <button type="button" className="min-h-11 text-left underline" onClick={() => reviewFlagged(event.id)}>
+                            Review event {preview.events.indexOf(event) + 1} · {EVENT_LABELS[event.kind]}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <button type="button" className={secondaryButton} onClick={redactFlagged}>Redact flagged text</button>
+                  </div>
                 )}
                 <label className="mt-4 flex min-h-11 items-start gap-3 text-sm">
                   <input

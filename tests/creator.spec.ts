@@ -111,9 +111,13 @@ test("publishes a reviewed story, shares it with a signed-out viewer, and delete
     expect(response.request().postData()).not.toContain("notes.txt");
     expect(response.request().postData()).not.toContain(approvalOpening);
     await expect(page.getByRole("heading", { name: "Story published" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open public story" })).toHaveAttribute("href", publishedPath);
     await page.getByRole("button", { name: "Copy link" }).click();
     await expect(page.getByText("Story link copied.")).toBeAttached();
     const shareLink = await page.evaluate(() => navigator.clipboard.readText());
+    const [opened] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Open public story" }).click()]);
+    await expect(opened.getByRole("heading", { name: "Buildstory sharing check" })).toBeVisible();
+    await opened.close();
     expect(new URL(shareLink).pathname).toBe(publishedPath);
 
     const publicPage = await viewer.newPage();
@@ -152,4 +156,37 @@ test("publishes a reviewed story, shares it with a signed-out viewer, and delete
       await viewer.close();
     }
   }
+});
+
+test("accepts a drop on the homepage and resolves a flagged event from preview", async ({ page }) => {
+  await page.goto("/");
+  const drop = await page.evaluateHandle((text) => {
+    const data = new DataTransfer();
+    data.items.add(new File([text], "workflow.jsonl", { type: "application/jsonl" }));
+    return data;
+  }, sampleSession);
+  await page.getByRole("heading", { level: 1 }).dispatchEvent("dragover", { dataTransfer: drop });
+  await page.getByRole("heading", { level: 1 }).dispatchEvent("drop", { dataTransfer: drop });
+  await expect(page.getByRole("heading", { name: "Edit your story" })).toBeVisible();
+  await page.getByLabel("Project title").fill("Release workflow");
+  await page.getByRole("button", { name: "Preview story" }).click();
+  const publish = page.getByRole("button", { name: "Publish story" });
+  await expect(publish).toBeDisabled();
+  await page.getByRole("button", { name: "Review event 2 · Prompt" }).click();
+  await expect(page.getByLabel("Event text")).toHaveValue(/Users/);
+  await page.getByLabel("Event text").fill('Use C:/Users/Sample/notes.txt\npassword="example pass phrase"');
+  await page.getByRole("button", { name: "Preview story" }).click();
+  await page.getByRole("button", { name: "Redact flagged text" }).click();
+  await expect(page.getByText("Flagged text was redacted.", { exact: false })).toBeVisible();
+  await page.getByRole("checkbox", { name: /anyone with the link/ }).check();
+  await expect(publish).toBeEnabled();
+  await page.getByRole("button", { name: "Back to editing" }).click();
+  await expect(page.getByLabel("Event text")).toHaveValue(/\[local path redacted\]\n\[credential redacted\]/);
+  await expect(page.getByLabel("Event text")).not.toHaveValue(/pass phrase/);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("link", { name: "Buildstory", exact: true }).click();
+  await expect(page.getByLabel("Project title")).toHaveValue("Release workflow");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("link", { name: "Buildstory", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /GitHub shows/ })).toBeVisible();
 });

@@ -42,3 +42,7 @@
 
 - [x] Verify the shared editorial replay and categorized timeline with a real primary Codex session locally. Edge rendered 12 recorded events, synchronized the file inspector with selection, and played and paused without uploads.
 - [x] Verify the desktop and mobile design and complete a synthetic hosted Supabase share-and-delete smoke test.
+
+## Release workflow hotfix
+
+- Reproduced homepage drops, draft navigation and unclear privacy blockers on production. Verified whole-workspace file drops, confirmed draft exit, direct flag review and local redaction, and clickable and copyable published URLs against a production build with hosted Supabase.
