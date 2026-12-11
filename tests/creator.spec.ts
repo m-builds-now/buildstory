@@ -120,6 +120,11 @@ test("publishes a reviewed story, shares it with a signed-out viewer, and delete
     await publicPage.goto(shareLink);
     await expect(publicPage.getByRole("heading", { name: "Buildstory sharing check" })).toBeVisible();
     await expect(publicPage.getByRole("button", { name: "Delete story" })).toHaveCount(0);
+    const publicMap = publicPage.getByRole("region", { name: "Activity map" });
+    await expect(publicMap.getByRole("button", { name: /Event 1: Build an article reading list/ })).toBeVisible();
+    await publicMap.getByRole("button", { name: /^Event 2:/ }).click();
+    await expect(publicPage.getByRole("slider", { name: "Seek replay" })).toHaveAttribute("aria-valuetext", /chapter 2/);
+    await publicPage.getByRole("button", { name: "Restart" }).click();
     await publicPage.screenshot({ path: testInfo.outputPath("public-desktop.png") });
     await publicPage.setViewportSize({ width: 390, height: 844 });
     await publicPage.screenshot({ path: testInfo.outputPath("public-mobile.png") });

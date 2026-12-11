@@ -165,3 +165,14 @@ it("coalesces mirrored patch results and excludes sensitive file metadata", () =
     expect(events[0]).toMatchObject({ title: "Changed import.ts", body: "src/import.ts", detail: "--- src/import.ts\n@@\n-old code\n+new code" });
   }
 });
+
+it("redacts recorded credentials before generating editable event titles", () => {
+  const sample = "password=local-fixture-value";
+  const { events } = parseCodexSession(prompt("Review " + sample));
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    title: "Review [credential redacted]",
+    body: "Review [credential redacted]",
+  });
+  expect(JSON.stringify(events)).not.toContain(sample);
+});

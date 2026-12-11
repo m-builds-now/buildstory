@@ -1,5 +1,6 @@
-import { STORY_LIMITS, type StoryEvent } from "./story";
+﻿import { STORY_LIMITS, type StoryEvent } from "./story";
 import { isApprovalReviewText } from "./internal-content";
+import { redactImportedCredentials } from "./privacy";
 
 export const MAX_SESSION_BYTES = 20 * 1024 * 1024;
 
@@ -28,7 +29,11 @@ function string(value: unknown): string {
 }
 
 function bounded(text: string, limit: number): string {
-  const cleaned = text.replaceAll(/\u001b\[[0-?]*[ -/]*[@-~]/g, "").replaceAll("\0", "").trim();
+  const cleaned = redactImportedCredentials(
+    text.replaceAll(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
+      .replaceAll(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "")
+      .replaceAll("\0", ""),
+  ).trim();
   return cleaned.length > limit ? `${cleaned.slice(0, limit - 1).trimEnd()}…` : cleaned;
 }
 

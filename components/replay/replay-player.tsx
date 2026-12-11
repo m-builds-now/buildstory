@@ -1,8 +1,9 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link2, Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
-import { REPLAY_SECONDS, type StoryEvent } from "../../lib/story";
+import { EVENT_LABELS, REPLAY_SECONDS, type StoryEvent } from "../../lib/story";
+import { ActivityMap } from "./activity-map";
 import { ReplayStage } from "./replay-stage";
 import styles from "./replay.module.css";
 
@@ -21,6 +22,7 @@ function formatReplayTime(seconds: number) {
 }
 
 export function ReplayPlayer({ events, duration = REPLAY_SECONDS, shareUrl }: ReplayPlayerProps) {
+  const timeline = useRef<HTMLElement>(null);
   const total = Number.isFinite(duration) && duration > 0 ? duration : REPLAY_SECONDS;
   const chapterDuration = total / Math.max(events.length, 1);
   const [elapsed, setElapsed] = useState(0);
@@ -44,10 +46,28 @@ export function ReplayPlayer({ events, duration = REPLAY_SECONDS, shareUrl }: Re
     return () => window.clearInterval(timer);
   }, [playing, total]);
 
+  useEffect(() => {
+    const list = timeline.current;
+    const active = list?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!list || !active) return;
+    const listBounds = list.getBoundingClientRect();
+    const activeBounds = active.getBoundingClientRect();
+    if (activeBounds.left < listBounds.left) {
+      list.scrollLeft += activeBounds.left - listBounds.left - 8;
+    } else if (activeBounds.right > listBounds.right) {
+      list.scrollLeft += activeBounds.right - listBounds.right + 8;
+    }
+  }, [chapter]);
+
   function seek(nextPosition: number) {
     if (complete) setPlayRequested(false);
     setElapsed(nextPosition);
   }
+
+  const selectChapter = useCallback((index: number) => {
+    setPlayRequested(false);
+    setElapsed(index * chapterDuration);
+  }, [chapterDuration]);
 
   function togglePlayback() {
     if (complete) setElapsed(0);
@@ -83,7 +103,29 @@ export function ReplayPlayer({ events, duration = REPLAY_SECONDS, shareUrl }: Re
 
   return (
     <section aria-label="Story replay" className="min-w-0 rounded-stage border border-border bg-canvas">
-      <ReplayStage event={activeEvent} />
+      <div className="grid min-w-0 divide-y divide-border overflow-hidden rounded-t-stage border-b border-border lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
+        <ActivityMap events={events} chapter={chapter} onSelect={selectChapter} />
+        <ReplayStage event={activeEvent} />
+      </div>
+      <nav ref={timeline} aria-label="Event timeline" className="overflow-x-auto border-b border-border bg-surface/40 px-3 py-2 sm:px-5">
+        <div className="grid w-max min-w-full items-stretch gap-1" style={{ gridTemplateColumns: `6rem repeat(${events.length}, minmax(5.25rem, 1fr))` }}>
+          {["Prompts", "Files", "Commands", "Outcomes"].map((label, row) => (
+            <span key={label} className="sticky left-0 z-10 flex items-center border-r border-border bg-canvas px-2 text-xs font-medium text-muted" style={{ gridColumn: 1, gridRow: row + 1 }}>{label}</span>
+          ))}
+          {events.map((event, index) => {
+            const row = event.kind === "prompt" ? 1 : event.kind === "change" || event.kind === "code" ? 2 : event.kind === "command" || event.kind === "failure" ? 3 : 4;
+            return (
+              <button key={event.id} type="button" aria-label={`${index + 1}. ${event.title}`}
+                aria-current={index === chapter ? "step" : undefined} onClick={() => selectChapter(index)}
+                style={{ gridColumn: index + 2, gridRow: row }}
+                className="min-h-11 rounded-control border border-border bg-canvas px-2.5 text-left text-xs text-ink transition-colors hover:bg-surface focus-visible:-outline-offset-2 aria-[current=step]:border-[#688b42] aria-[current=step]:bg-accent/40">
+                <span className="block font-mono tabular-nums text-muted">{formatReplayTime(index * chapterDuration + 1e-9)}</span>
+                <span className="whitespace-nowrap">{EVENT_LABELS[event.kind]}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
       <div className="px-4 pb-3 sm:px-6 sm:pb-4">
         <div className="relative flex h-11 items-center">
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-1 flex gap-1">
@@ -118,7 +160,7 @@ export function ReplayPlayer({ events, duration = REPLAY_SECONDS, shareUrl }: Re
               aria-label={playLabel}
               title={playLabel}
               onClick={togglePlayback}
-              className="grid size-11 shrink-0 place-items-center rounded-control bg-accent text-canvas transition-colors hover:bg-accent/80"
+              className="grid size-11 shrink-0 place-items-center rounded-control bg-accent text-ink transition-colors hover:bg-accent/80"
             >
               {playing ? <Pause aria-hidden="true" size={18} /> : <Play aria-hidden="true" size={18} />}
             </button>

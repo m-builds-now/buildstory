@@ -36,9 +36,9 @@ export async function publishStory(story: StoryDraft) {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ story, confirmed: true }),
   });
-  const data = await response.json();
-  if (!response.ok || typeof data.id !== "string" || !STORY_ID.test(data.id)) {
-    throw new Error(typeof data.error === "string" ? data.error : "Could not publish the story.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok || typeof data?.id !== "string" || !STORY_ID.test(data.id)) {
+    throw new Error(typeof data?.error === "string" ? data.error : "Could not publish the story. Try again.");
   }
   try {
     localStorage.setItem(ownerMarker(data.id), "1");
@@ -55,8 +55,8 @@ export async function deleteStory(id: string) {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!response.ok) {
-    const data = await response.json();
-    throw new Error(typeof data.error === "string" ? data.error : "Could not delete the story.");
+    const data = await response.json().catch(() => null);
+    throw new Error(typeof data?.error === "string" ? data.error : "Could not delete the story. Try again.");
   }
   try {
     localStorage.removeItem(ownerMarker(id));

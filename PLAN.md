@@ -22,7 +22,7 @@
 - Milestone 3 — The parser was checked in memory against seven local Codex sessions using only event counts and types. Vitest and Playwright passed parsing, malformed- and empty-file recovery, editing, event removal, privacy flags and local preview. The browser check observed no uploads during import or review.
 - Milestones 4–5 — The hosted Supabase migration and anonymous sign-ins were verified. Playwright passed import, review, preview, publish, copy, unauthenticated playback and owner deletion using a synthetic story. The hosted Data API denied anonymous access to the private schema. An isolated Postgres verification also passed non-owner deletion denial and event validation. Inspected all screens at 1440 x 900 and 390 x 844. Lint, strict TypeScript, the production build, 10 Vitest tests and 11 Playwright tests passed. The duplicate mobile publication run is skipped because the single hosted test captures both viewports.
 
-- Functional privacy checkpoint — The real primary Buildstory log completed local-only import, edit, removal, preview and playback in desktop and mobile Edge without outbound writes. The synthetic publication check passed on hosted Supabase. The follow-up SQL guard passed isolated Postgres tests and awaits hosted confirmation.
+- Functional privacy checkpoint — The real primary Buildstory log completed local-only import, edit, removal, preview and playback in desktop and mobile Edge without outbound writes. The synthetic publication check passed on hosted Supabase. The follow-up SQL guard passed both isolated Postgres checks and a hosted direct-RPC rejection check.
 
 ## Decisions
 
@@ -37,3 +37,8 @@
 - For a new Supabase instance, run supabase/migrations/202612100001_buildstory_stories.sql in SQL Editor and enable Anonymous Sign-Ins under Authentication → Sign In / Providers. Keep buildstory_private outside the Data API exposed schemas. Set BUILDSTORY_TEST_PUBLISHING=1 to run the synthetic publication smoke test on a configured test project.
 - The initial worktree has a pre-existing tracked deletion and an empty untracked Python file. Keep both outside milestone checkpoints.
 - Update these notes after each milestone. Record verified checks, commit each working milestone, and push it to the existing remote with required approval.
+
+## Interactive replay checkpoint
+
+- [x] Verify the shared editorial replay and categorized timeline with a real primary Codex session locally. Edge rendered 12 recorded events, synchronized the file inspector with selection, and played and paused without uploads.
+- [x] Verify the desktop and mobile design and complete a synthetic hosted Supabase share-and-delete smoke test.

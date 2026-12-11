@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+﻿import { expect, test } from "@playwright/test";
 
 test("navigates chapters and seeks with the keyboard", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -26,7 +26,7 @@ test("navigates chapters and seeks with the keyboard", async ({ page }, testInfo
   await expect(replay.getByText("Observed failure")).toBeVisible();
   await expect(replay.locator("pre")).toContainText("Received length: 2");
   await next.click();
-  await expect(replay.getByText("Verification", { exact: true })).toBeVisible();
+  await expect(replay.getByRole("region", { name: "Event inspector" }).getByText("Verification", { exact: true })).toBeVisible();
   await expect(replay.locator("pre")).toContainText("Tests: 3 passed");
 
   await previous.click();
@@ -67,4 +67,20 @@ test("plays, pauses, completes, and restarts the illustrative story", async ({ p
   await expect(initial).toBeVisible();
   await expect(play).toBeVisible();
   await expect(replay.getByRole("slider")).toHaveValue("0");
+});
+
+test("synchronizes the activity graph, event timeline, and detail panel", async ({ page }) => {
+  await page.goto("/");
+  const replay = page.getByRole("region", { name: "Story replay" });
+  const graph = replay.getByRole("region", { name: "Activity map" });
+  const timeline = replay.getByRole("navigation", { name: "Event timeline" });
+  const change = graph.getByRole("button", { name: "Event 2: Add the save action" });
+  await expect(graph.getByRole("button", { name: /Event 1:/ })).toHaveAttribute("aria-current", "step");
+  await change.press("Enter");
+  await expect(change).toHaveAttribute("aria-current", "step");
+  await expect(timeline.getByRole("button", { name: "2. Add the save action" })).toHaveAttribute("aria-current", "step");
+  await expect(replay.getByRole("heading", { name: "Add the save action" })).toBeVisible();
+  await timeline.getByRole("button", { name: /^4\./ }).click();
+  await expect(graph.getByRole("button", { name: /^Event 4:/ })).toHaveAttribute("aria-current", "step");
+  await expect(replay.getByText("Observed failure")).toBeVisible();
 });
