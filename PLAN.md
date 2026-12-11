@@ -35,3 +35,8 @@
 - For a new Supabase instance, run supabase/migrations/202612100001_buildstory_stories.sql in SQL Editor and enable Anonymous Sign-Ins under Authentication → Sign In / Providers. Keep buildstory_private outside the Data API exposed schemas. Set BUILDSTORY_TEST_PUBLISHING=1 to run the synthetic publication smoke test on a configured test project.
 - The initial worktree has a pre-existing tracked deletion and an empty untracked Python file. Keep both outside milestone checkpoints.
 - Update these notes after each milestone. Record verified checks, commit each working milestone, and push it to the existing remote with required approval.
+
+## Interactive replay checkpoint
+
+- [x] Verify the shared editorial replay and categorized timeline with a real primary Codex session locally. Edge rendered 12 recorded events, synchronized the file inspector with selection, and played and paused without uploads.
+- [x] Verify the desktop and mobile design and complete a synthetic hosted Supabase share-and-delete smoke test.

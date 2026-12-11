@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef } from "react";
+﻿import { memo, useLayoutEffect, useRef } from "react";
 import {
   CheckCircle2,
   CircleAlert,
@@ -66,8 +66,8 @@ export const ReplayStage = memo(function ReplayStage({ event }: { event: StoryEv
   }, [event.id]);
 
   return (
-    <div className="flex h-[360px] flex-col rounded-t-stage border-b border-border bg-surface px-5 py-5 sm:px-6 sm:py-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+    <div role="region" aria-label="Event inspector" className="flex h-[210px] min-w-0 flex-col bg-[#fbfbf6] p-4 sm:h-[280px] sm:p-5 lg:h-[420px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs">
         <span className={`inline-flex items-center gap-2 text-sm font-medium ${color}`}>
           <Icon aria-hidden="true" size={16} />
           {label}
@@ -78,7 +78,7 @@ export const ReplayStage = memo(function ReplayStage({ event }: { event: StoryEv
           </span>
         )}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 items-center pt-5">
+      <div className="flex min-h-0 min-w-0 flex-1 items-start pt-5">
         <div
           aria-label="Chapter content"
           className="max-h-full w-full min-w-0 overflow-y-auto rounded-control [overflow-wrap:anywhere]"
@@ -87,17 +87,17 @@ export const ReplayStage = memo(function ReplayStage({ event }: { event: StoryEv
           tabIndex={0}
         >
           <div key={event.id} className={styles.enter}>
-            <h3 className={isPrompt ? "mb-3 text-sm font-medium text-muted" : "mb-3 text-2xl font-semibold tracking-tight text-ink"}>
+            <h3 className={isPrompt ? "mb-3 text-base font-semibold text-ink" : "mb-3 text-lg font-semibold tracking-tight text-ink"}>
               {event.title}
             </h3>
             {isPrompt ? (
-              <blockquote className="max-w-3xl whitespace-pre-wrap text-2xl leading-tight font-medium tracking-tight text-ink sm:text-4xl">
+              <blockquote className="whitespace-pre-wrap text-sm leading-relaxed text-ink sm:text-base">
                 {event.body}
               </blockquote>
             ) : isCommand || (isCode && !event.detail) ? (
               <RecordedText value={event.body} />
             ) : (
-              <p className="max-w-prose whitespace-pre-wrap text-sm leading-6 text-muted sm:text-base">{event.body}</p>
+              <p className="max-w-prose whitespace-pre-wrap text-sm leading-6 text-muted">{event.body}</p>
             )}
             {event.detail && (
               <div className="mt-3">

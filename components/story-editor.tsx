@@ -11,7 +11,7 @@ import { ReplayPlayer } from "./replay/replay-player";
 
 const fieldClass = "w-full rounded-field border border-border bg-surface px-3 py-2 text-base text-ink";
 const secondaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-border px-4 text-sm font-medium transition-colors hover:bg-surface";
-const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-accent px-4 text-sm font-semibold text-canvas transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50";
+const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-accent px-4 text-sm font-semibold text-ink transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -208,7 +208,7 @@ export function StoryEditor({ initialDraft, skipped, onExit }: {
                   <li key={event.id}>
                     <button
                       type="button" aria-pressed={selectedId === event.id}
-                      className="block min-h-11 w-full px-3 py-2 text-left text-sm transition-colors hover:bg-surface focus-visible:-outline-offset-2 aria-pressed:bg-surface"
+                      className="block min-h-11 w-full px-3 py-2 text-left text-sm transition-colors hover:bg-surface focus-visible:-outline-offset-2 aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:shadow-[inset_3px_0_0_#688b42]"
                       onClick={() => setSelectedId(event.id)}
                     >
                       <span className="block text-xs text-muted">{EVENT_LABELS[event.kind]}</span>
@@ -222,7 +222,7 @@ export function StoryEditor({ initialDraft, skipped, onExit }: {
           )}
         </section>
         {active && (
-          <section aria-labelledby="event-heading" className="min-w-0 space-y-4">
+          <section aria-labelledby="event-heading" className="min-w-0 space-y-4 rounded-field border border-border bg-canvas p-4 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="event-heading" className="text-sm font-semibold">{EVENT_LABELS[active.kind]}</h2>
               <button type="button" className={secondaryButton} onClick={removeEvent}>

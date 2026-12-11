@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+﻿import { expect, test } from "@playwright/test";
 
 test("renders the Buildstory shell and local design system", async ({ page }, testInfo) => {
   const response = await page.goto("/");
@@ -9,8 +9,8 @@ test("renders the Buildstory shell and local design system", async ({ page }, te
     "GitHub shows what you built. This shows how.",
   );
   const body = page.locator("body");
-  await expect(body).toHaveCSS("background-color", "rgb(13, 15, 18)");
-  await expect(body).toHaveCSS("color", "rgb(241, 242, 244)");
+  await expect(body).toHaveCSS("background-color", "rgb(248, 247, 242)");
+  await expect(body).toHaveCSS("color", "rgb(32, 36, 27)");
 
   const layout = await page.evaluate(async () => {
     await document.fonts.ready;

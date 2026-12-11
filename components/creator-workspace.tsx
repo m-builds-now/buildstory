@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { ArrowDown, FileUp, LockKeyhole } from "lucide-react";
+import { FileUp, LockKeyhole } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { exampleStory } from "../lib/example-story";
 import { MAX_SESSION_BYTES, parseCodexSession } from "../lib/codex-parser";
@@ -63,28 +63,22 @@ export function CreatorWorkspace() {
   }
 
   return (
-    <div className="mx-auto max-w-[1200px] px-4 md:px-8">
-      <header className="flex min-h-16 items-center justify-between gap-4 border-b border-border">
+    <div className="mx-auto max-w-[1320px] px-4 md:px-8">
+      <header className="flex min-h-14 items-center justify-between gap-4 border-b border-border">
         <Wordmark />
         {!draft && (
-          <a href="#example" className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm text-muted transition-colors hover:text-ink">
-            Watch example <ArrowDown aria-hidden="true" size={15} />
-          </a>
+          <button type="button" disabled={reading} onClick={() => picker.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-medium text-ink hover:bg-surface">
+            <FileUp aria-hidden="true" size={16} /> Import session
+          </button>
         )}
       </header>
       {draft ? (
         <StoryEditor initialDraft={draft} skipped={skipped} onExit={() => setDraft(null)} />
       ) : (
-        <main className="grid items-start gap-10 py-8 md:gap-12 md:py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12 lg:py-20">
-          <section className="min-w-0">
-            <h1 className="max-w-[12ch] text-balance text-[36px]/[1.1] font-semibold tracking-tight md:text-[56px]">
-              GitHub shows what you built. This shows how.
-            </h1>
-            <p className="mt-4 max-w-[32ch] text-base leading-normal text-muted">
-              Turn a Codex coding session into a short, shareable development story.
-            </p>
+        <main className="flex flex-col gap-4 py-5 md:gap-5 md:py-7">
+          <section className="order-2 min-w-0" aria-label="Import a Codex session">
             <div
-              className={`mt-6 rounded-stage border border-dashed p-4 transition-colors md:mt-8 md:p-6 ${dragging ? "border-accent bg-accent/5" : "border-muted/45 bg-surface"}`}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-stage border border-dashed px-4 py-2 transition-colors ${dragging ? "border-accent bg-accent/5" : "border-muted/45 bg-surface"}`}
               onDragEnter={(event) => {
                 event.preventDefault();
                 if (event.dataTransfer.types.includes("Files")) {
@@ -116,7 +110,7 @@ export function CreatorWorkspace() {
               />
               <button
                 type="button"
-                className="mt-4 inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-semibold text-canvas transition-colors hover:bg-accent/90 disabled:opacity-60"
+                className="inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-semibold text-ink transition-colors hover:bg-accent/90 disabled:opacity-60"
                 disabled={reading}
                 onClick={() => picker.current?.click()}
               >
@@ -124,7 +118,7 @@ export function CreatorWorkspace() {
               </button>
             </div>
             {error && <p role="alert" className="mt-3 text-sm text-failure">{error}</p>}
-            <p className="mt-4 flex items-start gap-2 text-sm text-muted">
+            <p className="mt-3 flex items-start gap-2 text-sm text-muted">
               <LockKeyhole aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
               Your original session stays in this browser.
             </p>
@@ -140,9 +134,12 @@ export function CreatorWorkspace() {
               </p>
             </details>
           </section>
-          <section id="example" aria-labelledby="example-heading" className="min-w-0 scroll-mt-4">
+          <section className="mx-auto max-w-3xl px-2 pb-2 text-center"><h1 className="font-serif text-[clamp(2rem,4vw,3rem)] leading-[1.05] tracking-tight">GitHub shows what you built.<br /> This shows how.</h1><p className="mt-3 text-sm text-muted sm:text-base">Replay your Codex session as an interactive story. Review it before you share.</p><button type="button" disabled={reading} onClick={() => picker.current?.click()} className="mt-4 min-h-11 rounded-control bg-accent px-5 text-sm font-semibold text-ink hover:bg-accent/80">Import a Codex session</button></section><section id="example" aria-labelledby="example-heading" className="min-w-0 scroll-mt-4">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2 id="example-heading" className="text-sm font-semibold">Illustrative replay</h2>
+              <div>
+                <h2 id="example-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">Illustrative replay</h2>
+                <p className="mt-1 text-sm text-muted">{exampleStory.title}</p>
+              </div>
               <p className="font-mono text-xs text-muted">30 sec</p>
             </div>
             <ReplayPlayer events={exampleStory.events} />

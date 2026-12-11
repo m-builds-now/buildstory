@@ -1,4 +1,4 @@
-@keyframes show-stage {
+﻿@keyframes show-stage {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -16,7 +16,7 @@
 .seek {
   appearance: none;
   background: transparent;
-  color: var(--color-accent);
+  color: #49692b;
 }
 
 .seek::-webkit-slider-runnable-track {
@@ -47,4 +47,28 @@
   .seek {
     appearance: auto;
   }
+}
+
+.map {
+  display: flex;
+  flex-direction: column;
+  background-color: #f2f3e8;
+  background-image: radial-gradient(circle, #c7cdba 0.8px, transparent 0.8px);
+  background-size: 18px 18px;
+  min-width: 0;
+}
+
+.mapNode {
+  cursor: pointer;
+  outline: none;
+}
+
+.mapNode:hover .nodeRing,
+.mapNode:focus-visible .nodeRing {
+  stroke: #47653a;
+  stroke-width: 3px;
+}
+
+.nodeLabel {
+  font: 500 13px var(--font-geist-mono), monospace;
 }
