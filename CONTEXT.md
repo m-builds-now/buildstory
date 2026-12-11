@@ -1,0 +1,27 @@
+﻿# Buildstory coordination
+
+Buildstory turns one primary Codex session into an edited, roughly 30-second replay with a public link. MVP scope is local JSONL import, event editing and privacy review, interactive playback, publication, signed-out viewing, and owner deletion. See [AGENTS.md](AGENTS.md), [PLAN.md](PLAN.md), and [DESIGN.md](DESIGN.md) for conventions, milestone details, and visual direction.
+
+## Worktrees and ownership
+
+| Branch | Checkout | Owner and checkpoint |
+| --- | --- | --- |
+| main | C:/My Stuff/VS Code Stuff/buildstory | Lead engineer. Baseline 48c1275 verified against hosted Supabase. Overlapping local edits are backed up in .npm-cache/pre-integration. |
+| functional-mvp | C:/My Stuff/VS Code Stuff/buildstory/.npm-cache/functional-mvp | Lead engineer. Verified functional checkpoint 8458bf3. Owns parser, event validation, privacy guard, Supabase, integration, Git, and deployment. |
+| mvp/interactive-replay | C:/Users/Mehaan/.codex/visualizations/2026/12/11/01a2632b-a5c3-7f52-9a90-d1ced7596ecd/mvp-worktree | Desktop Codex. Frontend checkpoint 080774d. Owns homepage, editor presentation, activity map, timeline, and event inspector. Combined browser verification is pending. |
+
+The lead engineer maintains this file. Coordinate shared type, replay prop, and RPC changes before editing them.
+
+## Shared interfaces
+
+- StoryDraft contains title, description, and ordered StoryEvent[]. Each event has id, kind, title, body, optional detail, and optional original ISO timestamp.
+- Event kinds are prompt, change, code, command, failure, verification, and completion. Changes carry observed file paths and available diffs. Command and outcome events carry the recorded command and safe evidence where available. Unsupported records are skipped.
+- parseCodexSession(text) returns events, malformedLines, and optional sessionKind for an internal log. Keep raw JSONL in the browser. ReplayPlayer consumes the same reviewed event array in preview and from Supabase in public replay. Map and timeline share selected chapter; the inspector shows that chapter's evidence.
+- Publishing accepts a reviewed draft and explicit consent. Supabase uses anonymous creator auth, UUID-only public retrieval, and owner-scoped deletion. RPC signatures and event storage shape are stable.
+
+## Verification and blockers
+
+- The functional branch passed lint, strict types, production build, 14 unit tests and 13 browser tests. A real primary Buildstory log passed local import, edit, removal, preview and playback in desktop and mobile Edge with no outbound writes. The hosted share regression used a synthetic story and confirmed signed-out retrieval and owner deletion.
+- Both Supabase migrations are applied. Hosted anonymous auth, publication, public lookup and approval-review rejection passed. The story table remains outside exposed Data API schemas.
+- Integrate the desktop checkpoint without losing the parser's session identification and privacy safeguards. Verify real imported events drive map, seek and inspector, then test the combined production build.
+- Vercel marked 48c1275 failed and the production homepage returned 404. The first build error and production environment settings still need confirmation. No production replay has been verified.
