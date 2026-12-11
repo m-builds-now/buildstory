@@ -1,7 +1,12 @@
 ﻿import { expect, test } from "@playwright/test";
 
 const recordedAt = "2026-04-08T14:02:11.000Z";
+const approvalOpening = "The following is the Codex agent history whose request action you are assessing";
 const sampleSession = [
+  {
+    timestamp: recordedAt, type: "response_item",
+    payload: { type: "message", role: "user", content: [{ type: "input_text", text: approvalOpening }] },
+  },
   {
     timestamp: recordedAt, type: "session_meta",
     payload: { cwd: "PRIVATE-RAW-METADATA-SENTINEL" },
@@ -35,6 +40,7 @@ test("imports locally, flags private text, and previews the reviewed story", asy
   await expect(page.getByRole("heading", { name: "Edit your story" })).toBeFocused();
   await expect(page.getByText("Skipped 1 malformed line.")).toBeVisible();
   await expect(page.getByText("Review flagged text")).toBeVisible();
+  await expect(page.getByText(approvalOpening)).toHaveCount(0);
   await page.getByLabel("Project title").fill("Reading list");
   await page.getByLabel("Description").fill("A place to save articles.");
   await page.getByLabel("Event title").fill("Prompt for the list");
@@ -103,6 +109,7 @@ test("publishes a reviewed story, shares it with a signed-out viewer, and delete
     publishedPath = `/s/${id}`;
     expect(response.request().postData()).not.toContain("PRIVATE-RAW-METADATA-SENTINEL");
     expect(response.request().postData()).not.toContain("notes.txt");
+    expect(response.request().postData()).not.toContain(approvalOpening);
     await expect(page.getByRole("heading", { name: "Story published" })).toBeVisible();
     await page.getByRole("button", { name: "Copy link" }).click();
     await expect(page.getByText("Story link copied.")).toBeAttached();

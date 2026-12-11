@@ -22,6 +22,8 @@
 - Milestone 3 — The parser was checked in memory against seven local Codex sessions using only event counts and types. Vitest and Playwright passed parsing, malformed- and empty-file recovery, editing, event removal, privacy flags and local preview. The browser check observed no uploads during import or review.
 - Milestones 4–5 — The hosted Supabase migration and anonymous sign-ins were verified. Playwright passed import, review, preview, publish, copy, unauthenticated playback and owner deletion using a synthetic story. The hosted Data API denied anonymous access to the private schema. An isolated Postgres verification also passed non-owner deletion denial and event validation. Inspected all screens at 1440 x 900 and 390 x 844. Lint, strict TypeScript, the production build, 10 Vitest tests and 11 Playwright tests passed. The duplicate mobile publication run is skipped because the single hosted test captures both viewports.
 
+- Functional privacy checkpoint — The real primary Buildstory log completed local-only import, edit, removal, preview and playback in desktop and mobile Edge without outbound writes. The synthetic publication check passed on hosted Supabase. The follow-up SQL guard passed isolated Postgres tests and awaits hosted confirmation.
+
 ## Decisions
 
 - Browser-only parsing keeps raw session data local. A normalized model supports the editor and all replay modes without coupling them to Codex record versions.

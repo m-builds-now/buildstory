@@ -1,3 +1,5 @@
+﻿import { isApprovalReviewText } from "./internal-content";
+
 export const EVENT_KINDS = [
   "prompt",
   "change",
@@ -63,8 +65,8 @@ function readEvent(value: unknown): StoryEvent | null {
     typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
     typeof kind !== "string" || !EVENT_KINDS.some((candidate) => candidate === kind) ||
     !isText(title, STORY_LIMITS.eventTitle) || !title.trim() ||
-    !isText(body, STORY_LIMITS.body) ||
-    (detail !== undefined && !isText(detail, STORY_LIMITS.detail)) ||
+    !isText(body, STORY_LIMITS.body) || isApprovalReviewText(title) || isApprovalReviewText(body) ||
+    (detail !== undefined && (!isText(detail, STORY_LIMITS.detail) || isApprovalReviewText(detail))) ||
     (timestamp !== undefined && (
       typeof timestamp !== "string" || timestamp.length > 40 ||
       !/^\d{4}-\d\d-\d\dT/.test(timestamp) || !Number.isFinite(Date.parse(timestamp))
@@ -79,7 +81,7 @@ export function readStoryDraft(value: unknown): StoryDraft | null {
   const { title, description, events } = value;
   if (
     !isText(title, STORY_LIMITS.title) || !title.trim() ||
-    !isText(description, STORY_LIMITS.description) ||
+    !isText(description, STORY_LIMITS.description) || isApprovalReviewText(title) || isApprovalReviewText(description) ||
     !Array.isArray(events) || events.length < 1 || events.length > STORY_LIMITS.events
   ) return null;
 

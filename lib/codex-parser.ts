@@ -1,4 +1,5 @@
 import { STORY_LIMITS, type StoryEvent } from "./story";
+import { isApprovalReviewText } from "./internal-content";
 
 export const MAX_SESSION_BYTES = 20 * 1024 * 1024;
 
@@ -49,12 +50,48 @@ function message(payload: JsonObject, contentType: string): string {
 
 function userText(text: string): string {
   const cleaned = text.trim();
-  if (/^(?:# AGENTS\.md instructions for|<environment_context>|<permissions instructions>)/.test(cleaned)) {
+  if (/^(?:# AGENTS\.md instructions for|<(?:environment_context|permissions instructions|developer instructions|system instructions|agent\.ide_context)\b)/i.test(cleaned)) {
     return "";
   }
   if (!cleaned.startsWith("# Context from my IDE setup:")) return cleaned;
   const request = /^# Context from my IDE setup:[\s\S]*?^## My request:\s*([\s\S]*)/m.exec(cleaned);
   return request?.[1] ?? "";
+}
+
+function headline(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const line = lines.map((part) => part.trim().replace(/^(?:#{1,6}|[-*>])\s+/, ""))
+    .find((part) => /[\p{L}\p{N}]/u.test(part) && !part.startsWith("```")) ?? text;
+  if (line.length <= 78) return line;
+  const cut = line.lastIndexOf(" ", 77);
+  return line.slice(0, cut > 38 ? cut : 77) + "…";
+}
+
+function localPath(value: string): string {
+  return value.replace(/^\\\\\?\\/, "").replaceAll("\\", "/");
+}
+
+function fileReference(path: string, workspace: string): string {
+  let file = localPath(path.trim());
+  if (/^(?:[a-z]:|\/)/i.test(file)) {
+    const prefix = workspace + "/";
+    const inside = /^[a-z]:/i.test(workspace)
+      ? file.toLowerCase().startsWith(prefix.toLowerCase())
+      : file.startsWith(prefix);
+    if (!workspace || !inside) return "";
+    file = file.slice(prefix.length);
+  }
+  if (file.split("/").includes("..") || /(?:^|\/)(?:\.env(?:\.[^/]*)?|\.npmrc|\.netrc|\.git|\.codex|\.ssh|\.aws)(?:\/|$)/i.test(file)) return "";
+  return file.replace(/^\.\//, "");
+}
+
+function fileTitle(files: string[]): string {
+  const name = files[0].split("/").at(-1);
+  return files.length === 1 ? `Changed ${name}` : `Changed ${name} and ${files.length - 1} more`;
+}
+
+function safeTerminalOutput(command: string, output: string): string {
+  return /\b(?:printenv|env|export)\b|\.(?:env|npmrc|netrc|ssh|aws)\b|\b(?:password|api[_-]?key|secret|token)\b/i.test(command) ? "" : output;
 }
 
 function commandText(value: unknown): string {
@@ -159,33 +196,52 @@ function selectEvents(groups: Map<StoryEvent["kind"], StoryEvent[]>): StoryEvent
   return [...selected].sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
 }
 
-export function parseCodexSession(text: string): { events: StoryEvent[]; malformedLines: number } {
+export function parseCodexSession(text: string): { events: StoryEvent[]; malformedLines: number; sessionKind?: "internal" } {
   const groups = new Map<StoryEvent["kind"], StoryEvent[]>();
   const calls = new Map<string, Operation[]>();
   const cells = new Map<string, Operation[]>();
   const sessions = new Map<string, Extract<Operation, { kind: "command" | "patch" }>>();
+  const patchEvents = new Map<string, StoryEvent>();
+  const seen = new Set<string>();
+  let sourceSeen = false;
+  let sawReviewMessage = false;
+  let workspace = "";
   let malformedLines = 0;
   let eventNumber = 0;
 
   function add(kind: StoryEvent["kind"], title: string, content: string, time?: string, evidence = "") {
+    if (isApprovalReviewText(content) || isApprovalReviewText(title)) return;
     const body = bounded(content, STORY_LIMITS.body);
     if (!body) return;
-    const detail = bounded(evidence, STORY_LIMITS.detail);
+    const detail = isApprovalReviewText(evidence) ? "" : bounded(evidence, STORY_LIMITS.detail);
     const group = groups.get(kind) ?? [];
-    if (group.some((event) => event.body === body && (event.detail ?? "") === detail)) return;
-    group.push({
+    const key = JSON.stringify([kind, body.replace(/\s+/g, " "), kind === "change" ? detail : ""]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    const event = {
       id: `event-${++eventNumber}`,
       kind,
       title: bounded(title, STORY_LIMITS.eventTitle),
       body,
       detail: detail || undefined,
       timestamp: time,
-    });
+    };
+    group.push(event);
     if (group.length > STORY_LIMITS.events) group.splice(1, 1);
     groups.set(kind, group);
+    return event;
   }
 
-  function complete(operation: Operation, result: TerminalResult, time?: string) {
+  function addMessage(kind: "prompt" | "completion", raw: string, time?: string) {
+    if (isApprovalReviewText(raw)) {
+      if (kind === "prompt") sawReviewMessage = true;
+      return;
+    }
+    const content = kind === "prompt" ? userText(raw) : raw;
+    add(kind, headline(content), content, time);
+  }
+
+  function complete(operation: Operation, result: TerminalResult, time: string | undefined, callId: string) {
     let recorded: Exclude<Operation, { kind: "poll" }> | undefined;
     if (operation.kind === "poll") {
       recorded = sessions.get(operation.session);
@@ -200,20 +256,25 @@ export function parseCodexSession(text: string): { events: StoryEvent[]; malform
     }
     if (recorded.kind === "patch") {
       if (result.exit !== 0) {
-        add("failure", `Patch failed · exit ${result.exit}`, "The recorded patch tool returned an error.", time, result.output);
+        const event = add("failure", `Patch failed · exit ${result.exit}`, "The recorded patch tool returned an error.", time);
+        if (event) patchEvents.set(callId, event);
       } else if (/^\*\*\* Begin Patch/m.test(recorded.text)) {
-        const files = [...recorded.text.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)]
-          .map((match) => match[1].trim()).join("\n");
-        add("change", "Applied file changes", files, time, recorded.text);
+        const headers = [...recorded.text.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)];
+        const files = headers.map((match) => fileReference(match[1], workspace)).filter(Boolean);
+        if (!files.length) return;
+        const safePatch = files.length === headers.length && headers.every((header, index) => header[1].trim() === files[index])
+          ? recorded.text : "";
+        const event = add("change", fileTitle(files), files.join("\n"), time, safePatch);
+        if (event) patchEvents.set(callId, event);
       }
       return;
     }
     if (result.exit !== 0) {
-      add("failure", `Command failed · exit ${result.exit}`, recorded.text, time, result.output);
+      add("failure", `Exit ${result.exit} · ${headline(recorded.text)}`, recorded.text, time, safeTerminalOutput(recorded.text, result.output));
     } else if (isVerification(recorded.text)) {
-      add("verification", "Verification passed · exit 0", recorded.text, time, result.output);
+      add("verification", `Passed · ${headline(recorded.text.trim().split(/\r?\n/).at(-1) ?? "")}`, recorded.text, time, safeTerminalOutput(recorded.text, result.output));
     } else {
-      add("command", "Ran a command", recorded.text, recorded.timestamp ?? time, result.output);
+      add("command", headline(recorded.text), recorded.text, recorded.timestamp ?? time);
     }
   }
 
@@ -232,29 +293,67 @@ export function parseCodexSession(text: string): { events: StoryEvent[]; malform
     const payload = object(record?.payload);
     if (!payload) continue;
     const time = timestamp(record?.timestamp);
+    if (record?.type === "session_meta") {
+      if (!sourceSeen && payload.source !== undefined) {
+        sourceSeen = true;
+        if (object(payload.source)?.subagent !== undefined || /^(?:subagent|review|approval_review)$/i.test(string(payload.source))) {
+          return { events: [], malformedLines, sessionKind: "internal" };
+        }
+      }
+      workspace = localPath(string(payload.cwd)).replace(/\/+$/, "") || workspace;
+      continue;
+    }
 
     if (record?.type === "event_msg") {
-      if (payload.type === "user_message") add("prompt", "User prompt", userText(string(payload.message)), time);
+      if (payload.type === "patch_apply_end") {
+        const callId = string(payload.call_id);
+        const fallback = patchEvents.get(callId);
+        if (callId) calls.delete(callId);
+        if (payload.success === true) {
+          const changes = Object.entries(object(payload.changes) ?? {}).flatMap(([path, value]) => {
+            const change = object(value);
+            const file = fileReference(path, workspace);
+            if (!file || !["add", "update", "delete"].includes(string(change?.type))) return [];
+            const diff = string(change?.unified_diff);
+            return [{ file, diff }];
+          });
+          const files = changes.map(({ file }) => file);
+          if (files.length) {
+            const detail = changes.filter(({ diff }) => diff).map(({ file, diff }) => `--- ${file}\n${diff}`).join("\n\n");
+            if (!fallback) {
+              const event = add("change", fileTitle(files), files.join("\n"), time, detail);
+              if (event && callId) patchEvents.set(callId, event);
+            } else if (fallback.kind === "change" && detail && !isApprovalReviewText(detail)) {
+              fallback.detail = bounded(detail, STORY_LIMITS.detail);
+            }
+          }
+        } else if (payload.success === false && !fallback) {
+          const event = add("failure", "Patch failed", "The recorded patch tool returned an error.", time);
+          if (event && callId) patchEvents.set(callId, event);
+        }
+        continue;
+      }
+      if (payload.type === "user_message") addMessage("prompt", string(payload.message), time);
       if (payload.type === "task_complete" || payload.type === "turn_complete") {
-        add("completion", "Turn completed", string(payload.last_agent_message), time);
+        addMessage("completion", string(payload.last_agent_message), time);
       }
       if (payload.type === "agent_message" && payload.phase === "final_answer") {
-        add("completion", "Assistant summary", string(payload.message), time);
+        addMessage("completion", string(payload.message), time);
       }
       continue;
     }
     if (record?.type !== "response_item") continue;
 
     if (payload.type === "message") {
-      if (payload.role === "user") add("prompt", "User prompt", userText(message(payload, "input_text")), time);
+      if (payload.role === "user") addMessage("prompt", message(payload, "input_text"), time);
       if (payload.role === "assistant" && payload.phase === "final_answer") {
-        add("completion", "Assistant summary", message(payload, "output_text"), time);
+        addMessage("completion", message(payload, "output_text"), time);
       }
       continue;
     }
 
     const callId = string(payload.call_id);
-    if (!callId) continue;
+    if (!callId || patchEvents.has(callId)) continue;
     if (payload.type === "function_call" || payload.type === "custom_tool_call") {
       const name = string(payload.name).split(/__|\./).at(-1);
       const args = object(json(string(payload.arguments))) ?? object(payload.arguments);
@@ -288,9 +387,10 @@ export function parseCodexSession(text: string): { events: StoryEvent[]; malform
       }
       const results = terminalResults(payload.output);
       if (results.length !== operations.length) continue;
-      operations.forEach((operation, index) => complete(operation, results[index], time));
+      operations.forEach((operation, index) => complete(operation, results[index], time, callId));
     }
   }
 
+  if (sawReviewMessage && !groups.has("prompt")) return { events: [], malformedLines, sessionKind: "internal" };
   return { events: selectEvents(groups), malformedLines };
 }

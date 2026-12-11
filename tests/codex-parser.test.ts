@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { MAX_SESSION_BYTES, parseCodexSession } from "../lib/codex-parser";
 
 const time = "2026-12-10T19:07:04.001Z";
@@ -31,8 +31,8 @@ describe("Codex JSONL parser", () => {
 
     expect(parseCodexSession(text)).toEqual({
       events: [
-        { id: "event-1", kind: "prompt", title: "User prompt", body: "Build a reading list", timestamp: time },
-        { id: "event-2", kind: "completion", title: "Assistant summary", body: "Added the reading list.", timestamp: time },
+        { id: "event-1", kind: "prompt", title: "Build a reading list", body: "Build a reading list", timestamp: time },
+        { id: "event-2", kind: "completion", title: "Added the reading list.", body: "Added the reading list.", timestamp: time },
       ],
       malformedLines: 1,
     });
@@ -51,9 +51,9 @@ describe("Codex JSONL parser", () => {
     ].join("\n");
 
     expect(parseCodexSession(text).events).toMatchObject([
-      { kind: "failure", title: "Command failed · exit 1", body: "npm run test", detail: "Test failed\nOutput:\nsecond line" },
+      { kind: "failure", title: "Exit 1 · npm run test", body: "npm run test", detail: "Test failed\nOutput:\nsecond line" },
       { kind: "verification", body: "npm run test", detail: "1 test passed" },
-      { kind: "command", body: "npm run test -- --help", detail: "Exit code: 1" },
+      { kind: "command", body: "npm run test -- --help", detail: undefined },
     ]);
   });
 
@@ -92,7 +92,7 @@ describe("Codex JSONL parser", () => {
     ].join("\n");
 
     expect(parseCodexSession(text).events).toMatchObject([
-      { kind: "change", title: "Applied file changes", body: "app.ts", detail: patch },
+      { kind: "change", title: "Changed app.ts", body: "app.ts", detail: patch },
     ]);
   });
 
@@ -113,4 +113,55 @@ describe("Codex JSONL parser", () => {
     expect(parseCodexSession("\n  \r\n")).toEqual({ events: [], malformedLines: 0 });
     expect(parseCodexSession("x".repeat(MAX_SESSION_BYTES + 1))).toEqual({ events: [], malformedLines: 0 });
   });
+});
+
+const reviewOpening = "The following is the Codex agent history whose request action you are assessing";
+
+it("rejects an approval sidecar and a fork with inherited interactive metadata", () => {
+  for (const subagent of [{ other: "internal" }, { thread_spawn: {} }]) {
+    const text = [
+      record("session_meta", { source: { subagent } }),
+      record("session_meta", { source: "vscode" }),
+      prompt(reviewOpening + ". Internal fixture."),
+      event("task_complete", { last_agent_message: "Approved." }),
+    ].join("\n");
+    expect(parseCodexSession(text)).toEqual({ events: [], malformedLines: 0, sessionKind: "internal" });
+  }
+});
+
+it("filters approval text in both user channels and keeps the genuine interactive request", () => {
+  const review = reviewOpening.replace("Codex agent", "CODEX\nagent");
+  const raw = [
+    record("session_meta", { source: "vscode" }),
+    prompt(review),
+    event("user_message", { message: review }),
+    prompt("## Improve file import\n\nKeep the original file local."),
+    event("user_message", { message: "## Improve file import\r\n\r\nKeep the original file local." }),
+  ].join("\n");
+  expect(parseCodexSession(raw).events).toMatchObject([{ kind: "prompt", title: "Improve file import" }]);
+  expect(parseCodexSession(raw).events).toHaveLength(1);
+  expect(parseCodexSession([prompt(review), event("task_complete", { last_agent_message: "Approved." })].join("\n")).events).toEqual([]);
+});
+
+it("coalesces mirrored patch results and excludes sensitive file metadata", () => {
+  const patch = "*** Begin Patch\n*** Update File: src/import.ts\n+new code\n*** End Patch";
+  const outcome = event("patch_apply_end", {
+    call_id: "patch",
+    success: true,
+    changes: {
+      "C:\\Users\\Example\\app\\src\\import.ts": { type: "update", unified_diff: "@@\n-old code\n+new code" },
+      "C:\\Users\\Example\\app\\.env.local": { type: "add", content: "private fixture" },
+      "C:\\Users\\Elsewhere\\other.ts": { type: "add", content: "outside fixture" },
+    },
+  });
+  for (const results of [[result("patch", "Success. Updated the following files:"), outcome],
+    [outcome, result("patch", "Success. Updated the following files:")]]) {
+    const events = parseCodexSession([
+      record("session_meta", { source: "vscode", cwd: "C:\\Users\\Example\\app" }),
+      call("apply_patch", "patch", { patch }),
+      ...results,
+    ].join("\n")).events;
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ title: "Changed import.ts", body: "src/import.ts", detail: "--- src/import.ts\n@@\n-old code\n+new code" });
+  }
 });
